@@ -585,7 +585,7 @@ public final class RelocViewModel: ObservableObject {
         ]
 
         let data = (try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]))
-        let detail = data.flatMap { String(data: $0, encoding: .utf8) } ?? "{\\"event\\":\\"core_location_sample_encoding_failed\\"}"
+        let detail = data.flatMap { String(data: $0, encoding: .utf8) } ?? "{\"event\":\"core_location_sample_encoding_failed\"}"
         appendEvent(ProtocolEvent(name: "core_location_sample", detail: detail))
     }
 
