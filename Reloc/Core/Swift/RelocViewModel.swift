@@ -545,7 +545,9 @@ public final class RelocViewModel: ObservableObject {
         isFresh: Bool
     ) {
         let now = Date().timeIntervalSince1970
-        let sourceSignature = "accessory=\(telemetry.isProducedByAccessory.map(String.init) ?? "unknown")|software=\(telemetry.isSimulatedBySoftware.map(String.init) ?? "unknown")"
+        let accessorySource = telemetry.isProducedByAccessory.map { $0 ? "true" : "false" } ?? "unknown"
+        let softwareSimulation = telemetry.isSimulatedBySoftware.map { $0 ? "true" : "false" } ?? "unknown"
+        let sourceSignature = "accessory=\(accessorySource)|software=\(softwareSimulation)"
         let sourceChanged = sourceSignature != lastCoreLocationDiagnosticSignature
         guard sourceChanged || now - lastCoreLocationDiagnosticAt >= 5.0 else { return }
 
@@ -564,8 +566,8 @@ public final class RelocViewModel: ObservableObject {
             "horizontal_accuracy_m": telemetry.horizontalAccuracy,
             "vertical_accuracy_m": telemetry.verticalAccuracy,
             "speed_mps": telemetry.speed,
-            "is_produced_by_accessory": telemetry.isProducedByAccessory ?? NSNull(),
-            "is_simulated_by_software": telemetry.isSimulatedBySoftware ?? NSNull(),
+            "is_produced_by_accessory": accessorySource,
+            "is_simulated_by_software": softwareSimulation,
             "target_latitude": expectedLocation.latitude,
             "target_longitude": expectedLocation.longitude,
             "target_distance_m": distanceMeters,
