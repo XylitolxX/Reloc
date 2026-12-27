@@ -271,6 +271,7 @@ public final class RelocViewModel: ObservableObject {
     private let networkPathMonitor = NWPathMonitor()
     private let networkPathQueue = DispatchQueue(label: "com.reloc.netpath", qos: .utility)
     private var lastNetworkSatisfied: Bool?
+    private var lastNetworkPathSignature: String?
     private var isAppInForeground = true
     private var pendingBackgroundSnapshot: SessionSnapshot?
     private var pendingBackgroundTrajectoryProgress: TrajectoryProgress?
@@ -410,10 +411,28 @@ public final class RelocViewModel: ObservableObject {
         // boost NMEA acquisition and nudge CoreLocation without requiring manual retry.
         networkPathMonitor.pathUpdateHandler = { [weak self] path in
             let satisfied = (path.status == .satisfied)
+            let wifi = path.usesInterfaceType(.wifi)
+            let cellular = path.usesInterfaceType(.cellular)
+            let wired = path.usesInterfaceType(.wiredEthernet)
+            let other = path.usesInterfaceType(.other)
+            let signature = "\(path.status)\\|wifi=\(wifi)\\|cellular=\(cellular)\\|wired=\(wired)\\|other=\(other)\\|expensive=\(path.isExpensive)\\|constrained=\(path.isConstrained)"
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let wasSatisfied = self.lastNetworkSatisfied
                 self.lastNetworkSatisfied = satisfied
+
+                // Record actual app-visible path changes. This does not prove whether
+                // system daemons such as locationd use the same route, but helps
+                // correlate accessory lock loss with Wi-Fi/cellular transitions.
+                if self.lastNetworkPathSignature != signature {
+                    self.lastNetworkPathSignature = signature
+                    let detail = "{\"event\":\"network_path_changed\",\"status\":\"\(path.status)\",\"wifi\":\(wifi),\"cellular\":\(cellular),\"wired\":\(wired),\"other\":\(other),\"expensive\":\(path.isExpensive),\"constrained\":\(path.isConstrained)}"
+                    self.appendEvent(ProtocolEvent(
+                        name: "network_path_changed",
+                        detail: detail
+                    ))
+                }
+
                 if wasSatisfied == true && !satisfied,
                    self.snapshot.isRunning,
                    !self.isAccessoryLocationConfirmed,
