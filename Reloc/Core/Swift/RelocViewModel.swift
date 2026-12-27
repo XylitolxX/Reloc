@@ -272,6 +272,8 @@ public final class RelocViewModel: ObservableObject {
     private let networkPathQueue = DispatchQueue(label: "com.reloc.netpath", qos: .utility)
     private var lastNetworkSatisfied: Bool?
     private var lastNetworkPathSignature: String?
+    private var lastCoreLocationDiagnosticAt: TimeInterval = 0
+    private var lastCoreLocationDiagnosticSignature: String?
     private var isAppInForeground = true
     private var pendingBackgroundSnapshot: SessionSnapshot?
     private var pendingBackgroundTrajectoryProgress: TrajectoryProgress?
@@ -531,6 +533,54 @@ public final class RelocViewModel: ObservableObject {
         if events.count > 500 {
             events.removeFirst(events.count - 500)
         }
+    }
+
+    /// Emits a low-volume, reproducible CoreLocation sample while a virtual accessory
+    /// session is active. This records what CoreLocation actually delivered; it does
+    /// not infer why iOS accepted or rejected a location.
+    private func recordCoreLocationDiagnostic(
+        _ telemetry: LiveLocationTelemetry,
+        expectedLocation: TargetLocation,
+        distanceMeters: Double,
+        isFresh: Bool
+    ) {
+        let now = Date().timeIntervalSince1970
+        let sourceSignature = "accessory=\(telemetry.isProducedByAccessory.map(String.init) ?? "unknown")|software=\(telemetry.isSimulatedBySoftware.map(String.init) ?? "unknown")"
+        let sourceChanged = sourceSignature != lastCoreLocationDiagnosticSignature
+        guard sourceChanged || now - lastCoreLocationDiagnosticAt >= 5.0 else { return }
+
+        lastCoreLocationDiagnosticAt = now
+        lastCoreLocationDiagnosticSignature = sourceSignature
+
+        let payload: [String: Any] = [
+            "event": "core_location_sample",
+            "sample_time_unix": now,
+            "fix_time_unix": telemetry.timestamp.timeIntervalSince1970,
+            "fix_age_seconds": now - telemetry.timestamp.timeIntervalSince1970,
+            "fresh": isFresh,
+            "latitude": telemetry.latitude,
+            "longitude": telemetry.longitude,
+            "altitude_m": telemetry.altitude,
+            "horizontal_accuracy_m": telemetry.horizontalAccuracy,
+            "vertical_accuracy_m": telemetry.verticalAccuracy,
+            "speed_mps": telemetry.speed,
+            "is_produced_by_accessory": telemetry.isProducedByAccessory ?? NSNull(),
+            "is_simulated_by_software": telemetry.isSimulatedBySoftware ?? NSNull(),
+            "target_latitude": expectedLocation.latitude,
+            "target_longitude": expectedLocation.longitude,
+            "target_distance_m": distanceMeters,
+            "authorization": String(describing: locationAuthorizationStatus),
+            "accuracy_authorization": String(describing: coreLocation.accuracyAuthorization),
+            "app_state": isAppInForeground ? "foreground" : "background",
+            "network_path": lastNetworkPathSignature ?? "unknown",
+            "active_sentences": snapshot.activeSentences.map(Int.init),
+            "acknowledged_packets": snapshot.packetsAcknowledged,
+            "accessory_confirmed": isAccessoryLocationConfirmed
+        ]
+
+        let data = (try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]))
+        let detail = data.flatMap { String(data: $0, encoding: .utf8) } ?? "{\\"event\\":\\"core_location_sample_encoding_failed\\"}"
+        appendEvent(ProtocolEvent(name: "core_location_sample", detail: detail))
     }
 
     private func scheduleSpeedPersistence() {
@@ -2671,6 +2721,12 @@ public final class RelocViewModel: ObservableObject {
         let reportedCL = CLLocation(latitude: telemetry.latitude, longitude: telemetry.longitude)
         let distance = targetCL.distance(from: reportedCL)
         let isFreshFix = abs(telemetry.timestamp.timeIntervalSinceNow) < 10.0
+        recordCoreLocationDiagnostic(
+            telemetry,
+            expectedLocation: expectedLoc,
+            distanceMeters: distance,
+            isFresh: isFreshFix
+        )
 
         // Detect iOS `locationd` @ClxADL dead-reckoning propagation when `CLNmeaScreener` rejects NMEA:
         // locationd keeps emitting `isProducedByAccessory == true` at the frozen prior coordinate while
