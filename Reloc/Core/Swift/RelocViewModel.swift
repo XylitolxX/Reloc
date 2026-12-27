@@ -411,11 +411,14 @@ public final class RelocViewModel: ObservableObject {
         // boost NMEA acquisition and nudge CoreLocation without requiring manual retry.
         networkPathMonitor.pathUpdateHandler = { [weak self] path in
             let satisfied = (path.status == .satisfied)
+            let statusText = satisfied ? "satisfied" : "unsatisfied"
             let wifi = path.usesInterfaceType(.wifi)
             let cellular = path.usesInterfaceType(.cellular)
             let wired = path.usesInterfaceType(.wiredEthernet)
             let other = path.usesInterfaceType(.other)
-            let signature = "\(path.status)\\|wifi=\(wifi)\\|cellular=\(cellular)\\|wired=\(wired)\\|other=\(other)\\|expensive=\(path.isExpensive)\\|constrained=\(path.isConstrained)"
+            let expensive = path.isExpensive
+            let constrained = path.isConstrained
+            let signature = "\(statusText)|wifi=\(wifi)|cellular=\(cellular)|wired=\(wired)|other=\(other)|expensive=\(expensive)|constrained=\(constrained)"
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let wasSatisfied = self.lastNetworkSatisfied
@@ -426,7 +429,7 @@ public final class RelocViewModel: ObservableObject {
                 // correlate accessory lock loss with Wi-Fi/cellular transitions.
                 if self.lastNetworkPathSignature != signature {
                     self.lastNetworkPathSignature = signature
-                    let detail = "{\"event\":\"network_path_changed\",\"status\":\"\(path.status)\",\"wifi\":\(wifi),\"cellular\":\(cellular),\"wired\":\(wired),\"other\":\(other),\"expensive\":\(path.isExpensive),\"constrained\":\(path.isConstrained)}"
+                    let detail = "{\"event\":\"network_path_changed\",\"status\":\"\(statusText)\",\"wifi\":\(wifi),\"cellular\":\(cellular),\"wired\":\(wired),\"other\":\(other),\"expensive\":\(expensive),\"constrained\":\(constrained)}"
                     self.appendEvent(ProtocolEvent(
                         name: "network_path_changed",
                         detail: detail
