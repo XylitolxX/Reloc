@@ -168,6 +168,33 @@ Reloc 提供 4 项 iOS 原生 **Apple 快捷指令（App Intents）**，均支�
 
 ---
 
+## 可复现的系统级定位诊断
+
+开发分支 `compat/ios-27-location-stability` 在会话运行期间增加低频 `core_location_sample` 事件：首次收到有效 CoreLocation 回调时记录一次，此后最多每 5 秒记录一次；外设来源标志发生变化时立即补记。该事件与 iAP2/NMEA ACK 分开记录。
+
+每条样本包含：
+- CoreLocation 定位时间、样本时间与定位数据年龄；
+- 坐标、海拔、水平/垂直精度、速度；
+- `isProducedByAccessory` 与 `isSimulatedBySoftware` 来源标志；
+- 当前目标坐标及实测坐标与目标的距离；
+- 定位授权、精确度授权、前后台状态；
+- App 可见的 Network.framework 网络路径摘要；
+- 活跃 NMEA 语句、累计 ACK 数量及 Reloc 当前锁定状态。
+
+**解释边界：** Network.framework 记录的是 Reloc 进程可见的网络路径，不代表 `locationd` 等系统守护进程必然使用同一路径；ACK 只代表虚拟外设链路确认，不代表 CoreLocation 已采纳坐标；来源标志只说明 CoreLocation 报告的位置来源，不揭示系统内部筛选原因。
+
+### 建议的对照实验记录
+
+每轮实验请固定设备、iOS build、Reloc commit、目标坐标与测试时长，并单独记录以下条件，不要一次同时改变多个变量：
+
+1. 近距离基线：Wi-Fi 与蜂窝均开启。
+2. 远距离复现：Wi-Fi 与蜂窝均开启。
+3. 远距离对照：仅关闭 Wi-Fi，蜂窝保持开启。
+4. 远距离对照：仅关闭蜂窝，Wi-Fi 保持开启。
+5. 远距离对照：飞行模式及 Wi-Fi 状态单独注明。
+
+每轮保留 Reloc 协议/实测日志，以及同一时间窗口内 Surge 的请求日志。记录地图最终显示位置及是否发生回弹。不要把未捕获到某个域名解释为请求被拒绝，也不要仅凭单次实验得出因果结论。
+
 ## 从源码构建
 
 ### 环境要求
