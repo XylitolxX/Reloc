@@ -556,6 +556,10 @@ public final class RelocViewModel: ObservableObject {
 
         let payload: [String: Any] = [
             "event": "core_location_sample",
+            "ios_version": ProcessInfo.processInfo.operatingSystemVersionString,
+            "app_version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown",
+            "app_build": Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown",
+            "device_family": UIDevice.current.model,
             "sample_time_unix": now,
             "fix_time_unix": telemetry.timestamp.timeIntervalSince1970,
             "fix_age_seconds": now - telemetry.timestamp.timeIntervalSince1970,
